@@ -17,6 +17,32 @@ const categoryImages = {
     "https://images.unsplash.com/photo-1552674605-db6ffd4facb5?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=85&w=900",
 } as const;
 
+const organizersByLocation: Record<string, { name: string; url: string }> = {
+  "Larry Holmes Drive": { name: "City of Easton", url: "https://www.easton-pa.com/" },
+  "ThreeBirds Coffee House": { name: "ThreeBirds Coffee House", url: "https://threebirdscoffee.com/" },
+  "Easton Public Library": { name: "Easton Area Public Library", url: "https://eastonpl.org/" },
+  "Easton Area Neighborhood Center": { name: "The Neighborhood Center", url: "https://www.facebook.com/TheNeighborhoodCenterEaston/" },
+  "Centre Square": { name: "Easton Main Street Initiative", url: "https://www.eastonmainstreet.org/" },
+  "Two Rivers Brewing Company": { name: "Two Rivers Brewing Company", url: "https://tworiversbrewing.com/" },
+  "Easton Public Market": { name: "Easton Public Market", url: "https://eastonpublicmarket.com/" },
+  "Downtown Easton galleries": { name: "Easton Main Street Initiative", url: "https://www.eastonmainstreet.org/" },
+  "Easton Public Market plaza": { name: "Easton Public Market", url: "https://eastonpublicmarket.com/" },
+  "Simon Silk Mill": { name: "The Silk Mill", url: "https://www.thesilkmill.com/" },
+  "Easton Public Market Kitchen": { name: "Easton Public Market", url: "https://eastonpublicmarket.com/" },
+  "Bank Street Annex": { name: "Bank Street Annex", url: "https://bankstreetannex.com/" },
+  "College Hill Presbyterian Church": { name: "College Hill Presbyterian Church", url: "https://www.collegehillpc.org/" },
+  "Karl Stirner Arts Trail": { name: "Karl Stirner Arts Trail", url: "https://www.karlstirnerartstrail.org/" },
+  "Civic Theatre": { name: "Civic Theatre", url: "https://civictheatre.com/" },
+  "Easton Area Community Center": { name: "Easton Area Community Center", url: "https://www.facebook.com/Eacc901" },
+  "Sigal Museum": { name: "Sigal Museum", url: "https://sigalmuseum.org/" },
+  "Karl Stirner Arts Trail studio": { name: "Karl Stirner Arts Trail", url: "https://www.karlstirnerartstrail.org/" },
+  "Nurture Nature Center": { name: "Nurture Nature Center", url: "https://nurturenaturecenter.org/" },
+  "The Lafayette Bar": { name: "The Lafayette Bar", url: "https://www.facebook.com/thelafayettebar/" },
+  "Scott Park": { name: "City of Easton", url: "https://www.easton-pa.com/" },
+  "Downtown Easton": { name: "Easton Main Street Initiative", url: "https://www.eastonmainstreet.org/" },
+  "First United Church of Christ": { name: "First United Church of Christ Easton", url: "https://www.firstucceaston.org/" },
+};
+
 const novemberEventRows = [
   [108, "Delaware River Cleanup", "Community", "01", "9:00 AM – 12:00 PM", "Larry Holmes Drive"],
   [131, "Monday Morning Coffee Club", "Community", "02", "8:00 AM – 9:30 AM", "ThreeBirds Coffee House"],
@@ -71,3 +97,10 @@ export const novemberEvents: CommunityEvent[] = novemberEventRows.map(
     description: `Join the Easton community for ${title}, a welcoming local event at ${location}.`,
   }),
 );
+
+export function getNovemberEventOrganizer(event: CommunityEvent) {
+  const seed = novemberEvents.find(({ id, title, location }) =>
+    id === event.id && title === event.title && location === event.location
+  );
+  return seed ? organizersByLocation[seed.location] : undefined;
+}

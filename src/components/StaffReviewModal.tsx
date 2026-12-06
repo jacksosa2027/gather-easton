@@ -1,18 +1,21 @@
 import { useEffect, useRef } from "react"
 import type { CommunityEvent } from "../../supabase/functions/_shared/events"
 import useStaffAccess from "../hooks/useStaffAccess"
+import Icon from "./Icon"
 import PendingEventQueue from "./PendingEventQueue"
 
 type StaffReviewModalProps = {
   onClose: () => void
   returnFocusTo: HTMLElement | null
   onApproved: (event: CommunityEvent) => void
+  onAccessRemembered: (remembered: boolean) => void
 }
 
 export default function StaffReviewModal({
   onClose,
   returnFocusTo,
   onApproved,
+  onAccessRemembered,
 }: StaffReviewModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const pinRef = useRef<HTMLInputElement>(null)
@@ -35,6 +38,10 @@ export default function StaffReviewModal({
     reviewMessage,
     review,
   } = useStaffAccess(onApproved)
+
+  useEffect(() => {
+    onAccessRemembered(Boolean(staffPin && remembered))
+  }, [staffPin, remembered, onAccessRemembered])
 
   useEffect(() => {
     const previousFocus = returnFocusTo ?? document.activeElement
@@ -112,19 +119,7 @@ export default function StaffReviewModal({
           onClick={onClose}
           aria-label="Close staff review"
         >
-          <svg
-            className="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="m6 6 12 12M18 6 6 18"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            />
-          </svg>
+          <Icon name="x" />
         </button>
         <header className="staff-review-heading">
           <p className="section-kicker">For calendar staff</p>

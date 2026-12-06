@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CommunityEvent } from "../supabase/functions/_shared/events";
+import CalendarConnectionDialog, { type CalendarProvider } from "./components/CalendarConnectionDialog";
+import Icon from "./components/Icon";
 import StaffReviewModal from "./components/StaffReviewModal";
-import { novemberEvents } from "./data/novemberEvents";
+import { getNovemberEventOrganizer, novemberEvents } from "./data/novemberEvents";
 import { createGoogleCalendarUrl } from "./utils/googleCalendar";
 import { EventsApiError, eventsApi } from "./utils/eventsApi";
 import { getEventDate, getEventDateRange, isEventInDateRange, type EventDateFilter } from "./utils/eventDateFilter";
@@ -21,51 +23,7 @@ const images = {
     "https://images.unsplash.com/photo-1765740692915-18c5729b91f0?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=85&w=900",
 };
 
-type IconName =
-  | "arrow"
-  | "calendar"
-  | "chevron"
-  | "clock"
-  | "heart"
-  | "location"
-  | "menu"
-  | "search"
-  | "spark"
-  | "ticket"
-  | "user"
-  | "x";
-
-function Icon({ name, filled = false }: { name: IconName; filled?: boolean }) {
-  const paths: Record<IconName, React.ReactNode> = {
-    arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
-    calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
-    chevron: <path d="m9 18 6-6-6-6" />,
-    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-    heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />,
-    location: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
-    menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>,
-    search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
-    spark: <path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Z" />,
-    ticket: <><path d="M3 9a3 3 0 0 0 0 6v3h18v-3a3 3 0 0 0 0-6V6H3v3Z" /><path d="M13 6v12" /></>,
-    user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
-    x: <><path d="m6 6 12 12M18 6 6 18" /></>,
-  };
-
-  return (
-    <svg
-      aria-hidden="true"
-      className="icon"
-      fill={filled ? "currentColor" : "none"}
-      viewBox="0 0 24 24"
-    >
-      <g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8">
-        {paths[name]}
-      </g>
-    </svg>
-  );
-}
-
-const initialEvents: CommunityEvent[] = [
+const initialEvents = [
   {
     id: 1,
     title: "2nd Annual Witches Walk — Day 1",
@@ -79,6 +37,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Glowing jack-o'-lanterns at night",
     description:
       "Explore downtown shops, art, and food during an immersive Halloween celebration filled with magic, mischief, and autumn fun.",
+    organizerName: "Easton Main Street Initiative",
     sourceUrl: "https://www.eastonmainstreet.org/witches-walk-events",
   },
   {
@@ -94,6 +53,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Shoppers gathered around a farmers' market produce stand",
     description:
       "Shop from more than 50 local and regional vendors offering fresh food, prepared goods, and crafts.",
+    organizerName: "Easton Farmers' Market",
     sourceUrl: "https://www.eastonfarmersmarket.com",
   },
   {
@@ -109,6 +69,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Glowing jack-o'-lanterns at night",
     description:
       "Come dressed as a witch or warlock for potion-inspired treats, magical games, and a costume contest at Scott Park.",
+    organizerName: "Easton Main Street Initiative",
     sourceUrl: "https://www.eastonmainstreet.org/witches-walk-events",
   },
   {
@@ -124,6 +85,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "A group of runners taking part in an outdoor race",
     description:
       "Start your Sunday with a community 5K hosted at Weyerbacher Brewing in Easton.",
+    organizerName: "Weyerbacher Brewing Company",
     sourceUrl: "https://weyerbacher.com/events/",
   },
   {
@@ -139,6 +101,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Glowing jack-o'-lanterns at night",
     description:
       "Gather at The Neighborhood Center for an afternoon trunk-or-treat event for the Easton community.",
+    organizerName: "The Neighborhood Center",
     sourceUrl: "https://www.facebook.com/TheNeighborhoodCenterEaston/",
   },
   {
@@ -154,6 +117,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Glowing jack-o'-lanterns at night",
     description:
       "Watch an Easton tradition travel from Phillipsburg across the Free Bridge, along Northampton Street, and into Centre Square.",
+    organizerName: "Borough of Phillipsburg",
     sourceUrl: "https://www.phillipsburgnj.org/",
   },
   {
@@ -169,6 +133,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Glowing jack-o'-lanterns at night",
     description:
       "Join the Easton Recreation Bureau for a Halloween-themed senior bingo gathering at the community center.",
+    organizerName: "Easton Area Community Center",
     sourceUrl: "https://www.facebook.com/Eacc901",
   },
   {
@@ -184,6 +149,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Shoppers gathered around a farmers' market produce stand",
     description:
       "Shop from more than 50 local and regional vendors offering fresh food, prepared goods, and crafts.",
+    organizerName: "Easton Farmers' Market",
     sourceUrl: "https://www.eastonfarmersmarket.com",
   },
   {
@@ -199,6 +165,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Glowing jack-o'-lanterns at night",
     description:
       "Celebrate Halloween throughout Easton during the city's official trick-or-treat hours.",
+    organizerName: "City of Easton",
     sourceUrl: "https://www.facebook.com/cityofeastonpa",
   },
   {
@@ -214,6 +181,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Shoppers gathered around a farmers' market produce stand",
     description:
       "Shop from more than 50 local and regional vendors offering fresh food, prepared goods, and crafts.",
+    organizerName: "Easton Farmers' Market",
     sourceUrl: "https://www.eastonfarmersmarket.com",
   },
   {
@@ -229,6 +197,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Historic brick architecture in a community setting",
     description:
       "Gather with the community for Easton's Veterans Day ceremony at Memorial Grove.",
+    organizerName: "City of Easton",
     sourceUrl: "https://www.facebook.com/cityofeastonpa",
   },
   {
@@ -244,6 +213,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Shoppers gathered around a farmers' market produce stand",
     description:
       "Shop from more than 50 local and regional vendors offering fresh food, prepared goods, and crafts.",
+    organizerName: "Easton Farmers' Market",
     sourceUrl: "https://www.eastonfarmersmarket.com",
   },
   {
@@ -259,6 +229,7 @@ const initialEvents: CommunityEvent[] = [
     alt: "Shoppers gathered around a farmers' market produce stand",
     description:
       "Shop from more than 50 local and regional vendors offering fresh food, prepared goods, and crafts.",
+    organizerName: "Easton Farmers' Market",
     sourceUrl: "https://www.eastonfarmersmarket.com",
   },
   {
@@ -274,9 +245,10 @@ const initialEvents: CommunityEvent[] = [
     alt: "A holiday market stall decorated with glowing lights",
     description:
       "Join the Easton Recreation Bureau for its annual free community visit with Santa in Centre Square.",
+    organizerName: "City of Easton",
     sourceUrl: "https://www.facebook.com/cityofeastonpa",
   },
-].map((event): CommunityEvent => ({ ...event, status: "approved" }));
+].map((event) => ({ ...event, status: "approved" as const }));
 
 const categories = [
   "All events",
@@ -289,10 +261,18 @@ const categories = [
   "Sports & Recreation",
 ];
 
+const personalCalendarCategory = "My Calendar";
+const calendarCategories = [categories[0], personalCalendarCategory, ...categories.slice(1)];
 const weekDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function getEventSourceUrl(event: CommunityEvent) {
   return event.sourceUrl?.trim() || initialEvents.find((seed) => seed.id === event.id)?.sourceUrl?.trim();
+}
+
+function getEventOrganizer(event: CommunityEvent) {
+  const seed = initialEvents.find(({ id, title }) => id === event.id && title === event.title);
+  if (seed?.sourceUrl) return { name: seed.organizerName, url: seed.sourceUrl };
+  return getNovemberEventOrganizer(event);
 }
 
 export default function App() {
@@ -308,23 +288,30 @@ export default function App() {
   const rangeLastDay = dateRange ? new Date(dateRange.end) : null;
   rangeLastDay?.setDate(rangeLastDay.getDate() - 1);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileButton = useRef<HTMLButtonElement>(null);
   const [selectedEvent, setSelectedEvent] = useState<CommunityEvent | null>(null);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const removalActionRef = useRef<HTMLButtonElement>(null);
+  const wasConfirmingRemoval = useRef(false);
   const eventDetailsRef = useRef<HTMLDivElement>(null);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const submissionInFlight = useRef(false);
-  const [upload, setUpload] = useState<{ name: string; url: string } | null>(null);
+  const [uploadName, setUploadName] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarReturnFocus = useRef<HTMLElement | null>(null);
   const [staffReviewOpen, setStaffReviewOpen] = useState(false);
+  const [staffAccessRemembered, setStaffAccessRemembered] = useState(false);
   const staffReviewReturnFocus = useRef<HTMLElement | null>(null);
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const [visibleMonth, setVisibleMonth] = useState(() => {
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
   });
-  const [connectedCalendar, setConnectedCalendar] = useState<"Google" | "Apple" | null>(null);
+  const [calendarProvider, setCalendarProvider] = useState<CalendarProvider | null>(null);
   const events = useMemo(
     () => [...initialEvents, ...databaseEvents].filter((event) => event.status === "approved"),
     [databaseEvents],
@@ -333,6 +320,8 @@ export default function App() {
     ? getEventSourceUrl(selectedEvent)
     : undefined;
   const selectedEventDate = selectedEvent ? getEventDate(selectedEvent) : null;
+  const selectedOrganizer = selectedEvent ? getEventOrganizer(selectedEvent) : undefined;
+  const isPersonalEvent = selectedEvent?.category === personalCalendarCategory;
 
   const matchingEvents = useMemo(
     () =>
@@ -397,6 +386,13 @@ export default function App() {
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
   }, [selectedEvent]);
+
+  useLayoutEffect(() => {
+    if (selectedEvent && (confirmRemoval || wasConfirmingRemoval.current)) {
+      removalActionRef.current?.focus();
+    }
+    wasConfirmingRemoval.current = Boolean(selectedEvent && confirmRemoval);
+  }, [selectedEvent, confirmRemoval]);
 
   useEffect(() => {
     void refreshPublicEvents();
@@ -488,15 +484,22 @@ export default function App() {
     setMobileOpen(false);
     setSubmitted(false);
     setSubmissionError(null);
-    setUpload(null);
+    setUploadName(null);
     setSubmitOpen(true);
   }
 
-  function openStaffReview(event: React.MouseEvent<HTMLButtonElement>) {
+  function openStaffReview() {
     if (submissionInFlight.current) return;
-    staffReviewReturnFocus.current = mobileOpen ? mobileMenuButton.current : event.currentTarget;
+    staffReviewReturnFocus.current = mobileOpen ? mobileMenuButton.current : profileButton.current;
     setMobileOpen(false);
+    setProfileOpen(false);
     setStaffReviewOpen(true);
+  }
+
+  function openCalendar(event: React.MouseEvent<HTMLButtonElement>) {
+    calendarReturnFocus.current = mobileOpen ? mobileMenuButton.current : event.currentTarget;
+    setMobileOpen(false);
+    setCalendarOpen(true);
   }
 
   function validateRequiredText(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
@@ -540,7 +543,7 @@ export default function App() {
       });
 
       formElement.reset();
-      setUpload(null);
+      setUploadName(null);
       setSubmitted(true);
     } catch (error) {
       setSubmissionError(
@@ -564,11 +567,11 @@ export default function App() {
             <span className="brand-mark"><Icon name="spark" /></span>
             <span>Gather<span className="brand-dot">.</span>Easton</span>
           </a>
-          <div className={`nav-links ${mobileOpen ? "is-open" : ""}`}>
+          <div className={`nav-links ${mobileOpen ? "is-open" : ""}`} id="navigation-links">
             <a href="#events" onClick={() => setMobileOpen(false)}>Find events</a>
             <a href="#discover" onClick={() => setMobileOpen(false)}>Explore Easton</a>
             <button
-              className="staff-review-button"
+              className="staff-review-button staff-review-mobile"
               type="button"
               aria-haspopup="dialog"
               aria-controls="staff-review-dialog"
@@ -580,24 +583,49 @@ export default function App() {
             <button
               className="calendar-button"
               type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                setCalendarOpen(true);
-              }}
+              onClick={openCalendar}
             >
               <Icon name="calendar" />
-              {connectedCalendar ? `${connectedCalendar} connected` : "Connect calendar"}
+              {calendarProvider ? `${calendarProvider} selected` : "Connect calendar"}
             </button>
             <button className="nav-submit" type="button" onClick={openSubmission}>Submit an event</button>
-            <button className="profile-button" type="button" aria-label="Open profile">
-              <Icon name="user" />
-            </button>
+            <div
+              className="profile-menu"
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setProfileOpen(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && profileOpen) {
+                  setProfileOpen(false);
+                  profileButton.current?.focus();
+                }
+              }}
+            >
+              <button
+                className="profile-button"
+                type="button"
+                aria-label="Open profile"
+                aria-expanded={profileOpen}
+                aria-controls="profile-actions"
+                ref={profileButton}
+                onClick={() => setProfileOpen(!profileOpen)}
+              >
+                <Icon name="user" />
+              </button>
+              <div className="profile-actions" id="profile-actions" hidden={!profileOpen}>
+                <button className="staff-review-button" type="button" aria-haspopup="dialog" onClick={openStaffReview}>
+                  Staff review
+                </button>
+              </div>
+            </div>
           </div>
           <button
             className="menu-button"
             type="button"
             ref={mobileMenuButton}
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileOpen}
+            aria-controls="navigation-links"
             onClick={() => setMobileOpen(!mobileOpen)}
           >
             <Icon name={mobileOpen ? "x" : "menu"} />
@@ -605,6 +633,7 @@ export default function App() {
         </nav>
 
         <div className="hero-content shell">
+          <p className="eyebrow"><span /> Your city, all in one place</p>
           <h1>There’s always<br />something happening.</h1>
           <p className="hero-copy">
             Markets, music, art, and everything in between. Discover what’s on in Easton and make
@@ -628,7 +657,7 @@ export default function App() {
                 />
               </div>
             </label>
-            <label className="search-field date-field">
+            <label className={`search-field date-field${dateRange ? " is-filtered" : ""}`}>
               <span>When?</span>
               <div>
                 <Icon name="calendar" />
@@ -640,7 +669,7 @@ export default function App() {
                 </select>
               </div>
             </label>
-            <button className="search-button" type="button" onClick={scrollToEvents}>
+            <button className="search-button" type="button" onClick={scrollToEvents} aria-label="Search">
               Search <Icon name="arrow" />
             </button>
           </div>
@@ -686,11 +715,12 @@ export default function App() {
           )}
 
           <div className="category-row" aria-label="Filter by category">
-            {categories.map((item) => (
+            {calendarCategories.map((item) => (
               <button
                 className={category === item ? "category active" : "category"}
                 key={item}
                 type="button"
+                aria-pressed={category === item}
                 onClick={() => setCategory(item)}
               >
                 {item}
@@ -733,7 +763,10 @@ export default function App() {
                               className="calendar-event"
                               type="button"
                               key={event.id}
-                              onClick={() => setSelectedEvent(event)}
+                              onClick={() => {
+                                setConfirmRemoval(false);
+                                setSelectedEvent(event);
+                              }}
                               aria-label={`View ${event.title}, ${event.time}`}
                             >
                               <span>{event.time.split(" – ")[0]}</span>
@@ -750,8 +783,20 @@ export default function App() {
             {!visibleMonthEvents.length && (
               <div className="calendar-empty">
                 <Icon name="calendar" />
-                <p>No matching events this month.</p>
-                <span>Try another month or adjust your filters.</span>
+                {category === personalCalendarCategory ? (
+                  <>
+                    <p>No personal calendar events.</p>
+                    <span>Calendar importing is unavailable.</span>
+                    <button className="text-button personal-calendar-link" type="button" onClick={openCalendar}>
+                      Calendar settings
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p>No matching events this month.</p>
+                    <span>Try another month or adjust your filters.</span>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -793,6 +838,7 @@ export default function App() {
             <span className="brand-mark"><Icon name="spark" /></span>
             <span>Gather<span className="brand-dot">.</span>Easton</span>
           </a>
+          <p>One city. Every event. Your next plan.</p>
           <div>
             <a href="#events">Browse events</a>
             <button type="button" onClick={openSubmission}>Submit an event</button>
@@ -820,26 +866,27 @@ export default function App() {
               <h2 id="event-details-title">{selectedEvent.title}</h2>
               <dl className="modal-meta">
                 <div>
-                  <dt><Icon name="calendar" /> Date</dt>
+                  <dt><Icon name="calendar" /><span className="sr-only">Date</span></dt>
                   <dd>
                     {selectedEventDate ? (
                       <time dateTime={`${String(selectedEventDate.getFullYear()).padStart(4, "0")}-${String(selectedEventDate.getMonth() + 1).padStart(2, "0")}-${String(selectedEventDate.getDate()).padStart(2, "0")}`}>
-                        {selectedEventDate.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+                        {selectedEventDate.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+                        <span className="sr-only">, {selectedEventDate.getFullYear()}</span>
                       </time>
                     ) : selectedEvent.day || "Date to be confirmed"}
                   </dd>
                 </div>
                 <div>
-                  <dt><Icon name="clock" /> Time</dt>
+                  <dt><Icon name="clock" /><span className="sr-only">Time</span></dt>
                   <dd>{selectedEvent.time.trim() || "Time to be confirmed"}</dd>
                 </div>
                 <div>
-                  <dt><Icon name="location" /> Venue</dt>
+                  <dt><Icon name="location" /><span className="sr-only">Venue</span></dt>
                   <dd>{selectedEvent.location.trim() || "Venue to be confirmed"}</dd>
                 </div>
-                {selectedEventSourceUrl && (
+                {selectedEventSourceUrl && selectedEventSourceUrl !== selectedOrganizer?.url && !isPersonalEvent && (
                   <div>
-                    <dt>Source</dt>
+                    <dt><Icon name="arrow" /><span className="sr-only">Source</span></dt>
                     <dd>
                       <a className="source-link" href={selectedEventSourceUrl} target="_blank" rel="noopener noreferrer">
                         Event organizer <Icon name="arrow" />
@@ -848,16 +895,47 @@ export default function App() {
                   </div>
                 )}
               </dl>
+              {selectedOrganizer && (
+                <div className="event-organizer">
+                  <span>Posted by</span>
+                  <a href={selectedOrganizer.url} target="_blank" rel="noopener noreferrer">
+                    <strong>{selectedOrganizer.name}</strong>
+                    <small>Learn more about this local organization <Icon name="arrow" /></small>
+                  </a>
+                </div>
+              )}
               <p className="modal-description">{selectedEvent.description}</p>
               <div className="modal-actions">
-                <button
-                  className="primary-button"
-                  type="button"
-                  onClick={() => addToGoogleCalendar(selectedEvent)}
-                >
-                  Add to Google Calendar <Icon name="arrow" />
-                </button>
+                {isPersonalEvent && selectedEventSourceUrl ? (
+                  <a className="primary-button" href={selectedEventSourceUrl} target="_blank" rel="noopener noreferrer">
+                    Open in Google Calendar <Icon name="arrow" />
+                  </a>
+                ) : (
+                  <button className="primary-button" type="button" onClick={() => addToGoogleCalendar(selectedEvent)}>
+                    Add to my calendar <Icon name="arrow" />
+                  </button>
+                )}
+                {(isPersonalEvent || staffAccessRemembered) && !confirmRemoval && (
+                  <button
+                    className={`event-remove-button${isPersonalEvent ? "" : " website-remove-button"}`}
+                    type="button"
+                    ref={removalActionRef}
+                    onClick={() => setConfirmRemoval(true)}
+                  >
+                    {isPersonalEvent ? "Remove from calendar" : "Remove from website"}
+                  </button>
+                )}
               </div>
+              {confirmRemoval && (
+                <div className="remove-event-confirmation" role="group" aria-label="Remove event">
+                  {/* TODO: Wire removal to the calendar provider or an authorized public-event removal endpoint. */}
+                  <p>{isPersonalEvent ? "Calendar event removal is unavailable." : "Removing published events is unavailable."}</p>
+                  <div>
+                    <button className="remove-event-confirm" type="button" disabled>Yes, remove event</button>
+                    <button className="event-remove-button" type="button" ref={removalActionRef} onClick={() => setConfirmRemoval(false)}>Cancel</button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -879,8 +957,8 @@ export default function App() {
             {submitted ? (
               <div className="submission-success" role="status" aria-live="polite">
                 <span className="success-icon"><Icon name="spark" /></span>
-                <p className="section-kicker">Submission saved</p>
-                <h2>Awaiting review.</h2>
+                <p className="section-kicker">Submission received</p>
+                <h2>Thanks for adding to Easton.</h2>
                 <p>
                   Your event has been saved for staff review. It will stay off the
                   public calendar until a staff member approves it.
@@ -930,6 +1008,33 @@ export default function App() {
                     </label>
 
                     <label className="form-field">
+                      <span className="form-label">
+                        Business or organization
+                        <small className="form-hint" id="organizer-name-help">Preview only</small>
+                      </span>
+                      {/* TODO: Add organizer name support to the Supabase submission and public event response. */}
+                      <input
+                        name="organizerName"
+                        placeholder="Who is posting this event?"
+                        disabled
+                        aria-label="Business or organization"
+                        aria-describedby="organizer-name-help"
+                      />
+                    </label>
+
+                    <label className="form-field">
+                      <span>Business website (optional)</span>
+                      <input
+                        name="sourceUrl"
+                        type="url"
+                        inputMode="url"
+                        pattern="https?://.+"
+                        placeholder="https://yourbusiness.com"
+                        title="Enter a full link starting with http:// or https://."
+                      />
+                    </label>
+
+                    <label className="form-field">
                       <span>Date</span>
                       <input name="date" type="date" required />
                     </label>
@@ -950,33 +1055,22 @@ export default function App() {
                       />
                     </label>
 
-                    <label className="form-field full-field">
-                      <span>Source / organizer link (optional)</span>
-                      <input
-                        name="sourceUrl"
-                        type="url"
-                        pattern="https?://.+"
-                        placeholder="https://example.com/event"
-                        title="Enter a full link starting with http:// or https://."
-                      />
-                    </label>
-
                     <label className="upload-field full-field">
+                      {/* TODO: Save image uploads to Supabase Storage and include the image URL in the submission. */}
                       <input
                         name="image"
                         type="file"
                         accept="image/*"
                         onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          if (file) setUpload({ name: file.name, url: URL.createObjectURL(file) });
+                          setUploadName(event.target.files?.[0]?.name ?? null);
                         }}
                       />
                       <span className="upload-icon"><Icon name="ticket" /></span>
                       <span>
-                        <strong>{upload ? upload.name : "Add an image preview"}</strong>
-                        <small>Preview only. Images are not saved with your submission.</small>
+                        <strong>{uploadName ?? "Add an event image"}</strong>
+                        <small>Preview only. Your submission uses the default image.</small>
                       </span>
-                      <span className="upload-action">{upload ? "Change" : "Browse"}</span>
+                      <span className="upload-action">{uploadName ? "Change" : "Browse"}</span>
                     </label>
                   </div>
 
@@ -1004,73 +1098,17 @@ export default function App() {
           onClose={() => setStaffReviewOpen(false)}
           returnFocusTo={staffReviewReturnFocus.current}
           onApproved={handleEventApproved}
+          onAccessRemembered={setStaffAccessRemembered}
         />
       )}
 
       {calendarOpen && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setCalendarOpen(false)}>
-          <div
-            className="calendar-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Connect your calendar"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <button
-              className="modal-close"
-              type="button"
-              onClick={() => setCalendarOpen(false)}
-              aria-label="Close calendar connection"
-            >
-              <Icon name="x" />
-            </button>
-
-            {connectedCalendar ? (
-              <div className="calendar-connected">
-                <span className="success-icon"><Icon name="calendar" /></span>
-                <p className="section-kicker">Calendar connected</p>
-                <h2>You’re synced with {connectedCalendar}.</h2>
-                <p>
-                  Easton events you save will now be ready to add to your {connectedCalendar} calendar.
-                </p>
-                <button className="primary-button" type="button" onClick={() => setCalendarOpen(false)}>
-                  Start exploring <Icon name="arrow" />
-                </button>
-                <button
-                  className="disconnect-button"
-                  type="button"
-                  onClick={() => setConnectedCalendar(null)}
-                >
-                  Disconnect calendar
-                </button>
-              </div>
-            ) : (
-              <div className="calendar-connect">
-                <span className="calendar-modal-icon"><Icon name="calendar" /></span>
-                <p className="section-kicker">Never miss a local event</p>
-                <h2>Connect your calendar</h2>
-                <p>
-                  Choose a calendar to make adding Easton events to your schedule quick and easy.
-                </p>
-                <div className="calendar-options">
-                  <button type="button" onClick={() => setConnectedCalendar("Google")}>
-                    <span className="provider-mark google-mark">G</span>
-                    <span><strong>Google Calendar</strong><small>Connect your Google account</small></span>
-                    <Icon name="chevron" />
-                  </button>
-                  <button type="button" onClick={() => setConnectedCalendar("Apple")}>
-                    <span className="provider-mark apple-mark">A</span>
-                    <span><strong>Apple Calendar</strong><small>Sync with iCloud Calendar</small></span>
-                    <Icon name="chevron" />
-                  </button>
-                </div>
-                <p className="calendar-note">
-                  You’ll always choose which events are added. Gather Easton cannot edit your calendar.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
+        <CalendarConnectionDialog
+          provider={calendarProvider}
+          onSelect={setCalendarProvider}
+          onClose={() => setCalendarOpen(false)}
+          returnFocusTo={calendarReturnFocus.current}
+        />
       )}
     </main>
   );
